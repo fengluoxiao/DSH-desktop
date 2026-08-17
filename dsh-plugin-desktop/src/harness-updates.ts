@@ -2,7 +2,9 @@
 
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import type { Context } from '@deepseek-ai/cordis'
+import type {} from '@deepseek-ai/dsh-host-webserver'
 import z from '@deepseek-ai/schemastery'
+import { HARNESS_UPDATE_CHECK_PATH } from './harness-update-contract.ts'
 import {
   harnessRuntimePaths,
   readHarnessRuntimeState,
@@ -17,7 +19,7 @@ import { compareSemVerVersions, parseSemVer } from './update-checker.ts'
 export const name = 'desktop-harness-updates'
 
 /** Services required for registry checks, overlay installation, and restart. */
-export const inject = ['desktopRuntime', 'desktopPnpm', 'desktopHarnessRuntime']
+export const inject = ['desktopRuntime', 'desktopPnpm', 'desktopHarnessRuntime', 'webServer']
 
 const MAX_TIMER_DELAY_MS = 2_147_483_647
 const MAX_REGISTRY_RESPONSE_BYTES = 8 * 1024 * 1024
@@ -240,6 +242,21 @@ export function apply(ctx: Context, config: Config): void {
       }, delayMs)
     }
 
+    const unregisterCheckRoute = ctx.webServer.register({
+      kind: 'exact',
+      path: HARNESS_UPDATE_CHECK_PATH,
+      handler: (req, res) => {
+        if (req.method !== 'POST') {
+          res.statusCode = 405
+          res.end()
+          return
+        }
+        res.statusCode = 202
+        res.end()
+        void runManualCheck()
+      },
+    })
+
     const registration = runtime.registerTrayItem({
       group: 'status',
       order: 20,
@@ -257,6 +274,7 @@ export function apply(ctx: Context, config: Config): void {
     return async () => {
       disposed = true
       if (pollTimer !== undefined) clearTimeout(pollTimer)
+      unregisterCheckRoute()
       registration.dispose()
       const pending: Promise<unknown>[] = []
       if (inFlight !== undefined) pending.push(inFlight)

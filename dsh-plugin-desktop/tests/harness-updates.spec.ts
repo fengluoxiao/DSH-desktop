@@ -13,7 +13,9 @@ import {
   writeHarnessRuntimeState,
 } from '../src/harness-runtime.ts'
 import { apply, Config, inject } from '../src/harness-updates.ts'
+import { HARNESS_UPDATE_CHECK_PATH } from '../src/harness-update-contract.ts'
 import type { DesktopTrayItem } from '../src/runtime.ts'
+import type { WebRoute } from '@deepseek-ai/dsh-host-webserver'
 
 const homes: string[] = []
 
@@ -77,6 +79,7 @@ describe('Harness runtime overlay state', () => {
 
 interface UpdateHarness {
   trayItem(): DesktopTrayItem | undefined
+  checkRoute(): WebRoute | undefined
   confirmUpdate: ReturnType<typeof vi.fn<(current: string, latest: string) => Promise<boolean>>>
   confirmRestart: ReturnType<typeof vi.fn<(version: string) => Promise<boolean>>>
   manualResult: ReturnType<typeof vi.fn<(result: 'failed' | 'up-to-date', current: string) => Promise<void>>>
@@ -95,6 +98,7 @@ function createUpdateHarness(options: {
   const latest = options.latest ?? '0.2.0'
   const harness: UpdateHarness = {
     trayItem: () => trayItem,
+    checkRoute: () => checkRoute,
     confirmUpdate: vi.fn(async () => true),
     confirmRestart: vi.fn(async () => false),
     manualResult: vi.fn(async () => {}),
@@ -106,6 +110,7 @@ function createUpdateHarness(options: {
     }), { status: 200 })),
   }
   let trayItem: DesktopTrayItem | undefined
+  let checkRoute: WebRoute | undefined
   const runtime = {
     registerTrayItem: (item: DesktopTrayItem) => {
       trayItem = item
@@ -117,6 +122,12 @@ function createUpdateHarness(options: {
       confirmHarnessUpdate: harness.confirmUpdate,
       confirmHarnessRestart: harness.confirmRestart,
       showHarnessCheckResult: harness.manualResult,
+    },
+  }
+  const webServer = {
+    register: (route: WebRoute) => {
+      if (route.kind === 'exact' && route.path === HARNESS_UPDATE_CHECK_PATH) checkRoute = route
+      return () => {}
     },
   }
   const pnpm = {
@@ -138,14 +149,15 @@ function createUpdateHarness(options: {
       currentVersion: options.currentVersion ?? '0.1.0-rc.6',
       overlayActive: false,
     },
+    webServer,
     effect: (register: () => unknown) => register(),
   } as unknown as Context
   return { ...harness, ctx, home }
 }
 
 describe('desktop Harness updates plugin', () => {
-  it('declares its runtime, pnpm, and bootstrap dependencies', () => {
-    expect(inject).toEqual(['desktopRuntime', 'desktopPnpm', 'desktopHarnessRuntime'])
+  it('declares its runtime, pnpm, bootstrap, and web carrier dependencies', () => {
+    expect(inject).toEqual(['desktopRuntime', 'desktopPnpm', 'desktopHarnessRuntime', 'webServer'])
     expect(Config({} as never)).toEqual(expect.objectContaining({
       enabled: true,
       registryUrl: 'https://registry.npmjs.org',
@@ -200,6 +212,27 @@ describe('desktop Harness updates plugin', () => {
     expect(readHarnessRuntimeState(paths.statePath).status).not.toBe('ready')
     expect(harness.confirmRestart).not.toHaveBeenCalled()
     expect(harness.restart).not.toHaveBeenCalled()
+  })
+
+  it('serves a renderer-triggered manual check through the loopback route', async () => {
+    const harness = createUpdateHarness({ latest: '0.1.0-rc.6' })
+    apply(harness.ctx, Config({ enabled: false } as never))
+
+    const route = harness.checkRoute()
+    expect(route).toBeDefined()
+    const res = { statusCode: 200, end: vi.fn() }
+    await route?.handler(
+      { method: 'POST' } as never,
+      res as never,
+    )
+    expect(res.statusCode).toBe(202)
+    await vi.waitFor(() => {
+      expect(harness.manualResult).toHaveBeenCalledWith('up-to-date', '0.1.0-rc.6')
+    })
+
+    const rejected = { statusCode: 200, end: vi.fn() }
+    await route?.handler({ method: 'GET' } as never, rejected as never)
+    expect(rejected.statusCode).toBe(405)
   })
 
   it('respects the operator declining the update', async () => {

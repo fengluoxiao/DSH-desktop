@@ -7,6 +7,7 @@ import { DesktopLayoutState } from './layout-state.ts'
 import { provideDesktopLayout } from './layout-service.ts'
 import { installAdvancedStyles } from './styles.ts'
 import { DesktopThemePresenter } from './theme-presenter.ts'
+import { HarnessUpdateCheckAction } from './update-check-button.tsx'
 
 /**
  * Provide the desktop layout service and own the desktop root slot.
@@ -55,4 +56,10 @@ export function applyAdvancedShell(ctx: ClientContext, environment: DesktopClien
     },
     inject: () => ({ layout: desktopLayout, platform: environment.platform }),
   }, AdvancedFrame), 'desktop: advanced root slot')
+
+  ctx.effect(() => ctx.slots.inject('sidebar.footer.action', () => ctx.slots.register({
+    name: 'sidebar.footer.action',
+    id: 'harness-update-check',
+    order: 0,
+  }, HarnessUpdateCheckAction)), 'desktop: Harness update check footer action')
 }
