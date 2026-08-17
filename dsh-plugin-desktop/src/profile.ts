@@ -1,7 +1,7 @@
 /** Compatibility profile composition over the official Web bundle and user plugins. */
 
 import { createRequire, findPackageJSON } from 'node:module'
-import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { evaluate, isJsExpr, type EntryOptions } from '@deepseek-ai/cordis-plugin-loader'
@@ -23,12 +23,9 @@ import {
 } from '@deepseek-ai/dsh-app-boot'
 import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import FileSettingsProvider, {
-  resolveSpec as resolveSettingsFileSpec,
   type Config as SettingsFileConfig,
 } from '@deepseek-ai/dsh-settings-file'
-import { parseDocument } from 'yaml'
 import { unpackedAsarPath } from './packaged-runtime-path.ts'
-import type { DesktopShellMode } from './runtime.ts'
 
 /** Persistent profile managed by the desktop launcher and the ordinary dsh plugin command. */
 export const DESKTOP_PROFILE_NAME = 'desktop'
@@ -52,67 +49,10 @@ const PWSH_SANDBOX_ROW_ID = 'pwsh-sandbox'
 const UPSTREAM_PWSH_SANDBOX_PACKAGE = '@deepseek-ai/dsh-pwsh-sandbox'
 const DESKTOP_WINDOWS_PWSH_SANDBOX_ROW_ID = 'desktop-windows-pwsh-sandbox'
 const DESKTOP_WINDOWS_PWSH_SANDBOX_PACKAGE = 'dsh-plugin-desktop/windows-pwsh-sandbox'
-const DEFAULT_DESKTOP_SHELL_MODE: DesktopShellMode = 'compatibility'
 const SETTINGS_FILE_PACKAGE = '@deepseek-ai/dsh-settings-file'
-const DESKTOP_SETTINGS_NAMESPACE = 'dsh-desktop'
 const UI_LAYOUT_PACKAGE = '@deepseek-ai/dsh-client-ui-layout'
 const UI_SIDEBAR_PACKAGE = '@deepseek-ai/dsh-client-ui-sidebar'
 const UI_CONVERSATION_PACKAGE = '@deepseek-ai/dsh-client-ui-conversation'
-
-/**
- * Parse desktop presentation state and reject corrupted values.
- * @param value - untrusted settings value.
- * @returns a supported desktop shell mode.
- */
-export function parseDesktopShellMode(value: unknown): DesktopShellMode {
-  if (value === undefined) return DEFAULT_DESKTOP_SHELL_MODE
-  if (value === 'compatibility' || value === 'advanced') return value
-  throw new Error(`${BIN_NAME}: ${DESKTOP_SETTINGS_NAMESPACE}.mode must be "compatibility" or "advanced"`)
-}
-
-/**
- * Read a desktop mode from one parsed settings document.
- * @param document - untrusted settings document root.
- * @returns the selected mode, defaulting to compatibility when absent.
- */
-export function desktopShellModeFromSettings(document: unknown): DesktopShellMode {
-  if (typeof document !== 'object' || document === null || Array.isArray(document)) {
-    throw new Error(`${BIN_NAME}: settings document must be a map of namespace sections`)
-  }
-  const section = (document as Record<string, unknown>)[DESKTOP_SETTINGS_NAMESPACE]
-  if (section === undefined) return DEFAULT_DESKTOP_SHELL_MODE
-  if (typeof section !== 'object' || section === null || Array.isArray(section)) {
-    throw new Error(`${BIN_NAME}: ${DESKTOP_SETTINGS_NAMESPACE} settings must be a map`)
-  }
-  return parseDesktopShellMode((section as Record<string, unknown>).mode)
-}
-
-/**
- * Read startup mode from the same file resolved by the settings provider.
- * @param config - validated settings-file row config.
- * @returns the mode projected into the startup Loader graph.
- */
-export function readDesktopShellMode(config: SettingsFileConfig): DesktopShellMode {
-  const spec = resolveSettingsFileSpec(config)
-  let text: string
-  try {
-    text = readFileSync(spec.filename, 'utf8')
-  } catch (cause) {
-    if ((cause as NodeJS.ErrnoException).code === 'ENOENT') return DEFAULT_DESKTOP_SHELL_MODE
-    throw cause
-  }
-  let document: unknown
-  if (spec.format === 'yaml') {
-    const parsed = parseDocument(text, { prettyErrors: true })
-    if (parsed.errors.length > 0) {
-      throw new Error(`${BIN_NAME}: invalid settings document at ${spec.filename}: ${parsed.errors.map(error => error.message).join('; ')}`)
-    }
-    document = parsed.toJS() ?? {}
-  } else {
-    document = text.trim().length === 0 ? {} : JSON.parse(text)
-  }
-  return desktopShellModeFromSettings(document)
-}
 
 /** Resolve the public Web template once and reject an incompatible DSH release. */
 function requiredWebBundles(): string[] {
@@ -137,8 +77,6 @@ export interface PreparedDesktopProfile {
   patches: PatchOptions[]
   /** Optional Client UI entries skipped because this profile cannot resolve them. */
   skippedOptionalEntries: SkippedOptionalEntry[]
-  /** Persisted shell mode applied after every user-owned patch. */
-  mode: DesktopShellMode
 }
 
 /** User patch entry skipped to keep a profile bootable. */
@@ -339,19 +277,18 @@ export function prepareDesktopProfile(
     dshHome: home,
     ...rowConfig(settings),
   } as SettingsFileConfig)
-  const mode = readDesktopShellMode(settingsConfig)
   patches.push({
     id: 'settings',
     config: settingsConfig,
   })
-  if (mode === 'advanced') {
+  if (platform !== 'linux') {
     for (const [id, packageName] of [
       ['ui-layout', UI_LAYOUT_PACKAGE],
       ['ui-sidebar', UI_SIDEBAR_PACKAGE],
       ['ui-conversation', UI_CONVERSATION_PACKAGE],
     ] as const) {
       if (rows.get(id)?.name !== packageName) {
-        throw new Error(`${BIN_NAME}: advanced desktop mode must use ${packageName} in the ${id} row`)
+        throw new Error(`${BIN_NAME}: the desktop shell must use ${packageName} in the ${id} row`)
       }
     }
     patches.push(
@@ -434,10 +371,7 @@ export function prepareDesktopProfile(
   patches.push({
     id: 'desktop-shell',
     disabled: false,
-    config: {
-      ...rowConfig(desktopShell),
-      mode,
-    },
+    config: rowConfig(desktopShell),
   })
   return {
     homeDir: home,
@@ -446,7 +380,6 @@ export function prepareDesktopProfile(
     bareModuleBaseUrl,
     patches: structuredClone(patches),
     skippedOptionalEntries,
-    mode,
   }
 }
 

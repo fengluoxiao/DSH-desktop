@@ -120,7 +120,7 @@ try {
       host.provide('settings', {
         register() {
           return {
-            get: () => ({ mode: 'compatibility' }),
+            get: () => ({}),
             watch: () => () => {},
             update: async () => {},
             replace: async () => {},
@@ -140,10 +140,7 @@ try {
   if (thirdPartyEntry?.options.name !== THIRD_PARTY_NAME) {
     throw new Error('profile-local third-party plugin did not activate')
   }
-  if (mountedSpec?.mode !== 'compatibility') {
-    throw new Error(`desktop plugin produced an unexpected shell mode: ${String(mountedSpec?.mode)}`)
-  }
-  if (mountedSpec?.url !== 'http://127.0.0.1:43120/?dsh-desktop-mode=compatibility&dsh-desktop-platform=darwin') {
+  if (mountedSpec?.url !== 'http://127.0.0.1:43120/?dsh-desktop-platform=darwin') {
     throw new Error(`desktop plugin produced an unexpected renderer URL: ${String(mountedSpec?.url)}`)
   }
 } finally {

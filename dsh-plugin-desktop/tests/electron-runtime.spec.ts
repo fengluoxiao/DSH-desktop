@@ -183,7 +183,6 @@ vi.mock('electron', () => ({
 }))
 
 const spec: DesktopShellSpec = {
-  mode: 'compatibility',
   width: 1280,
   height: 840,
   minWidth: 900,
@@ -198,10 +197,9 @@ const spec: DesktopShellSpec = {
   },
   readThemeSource: vi.fn(() => 'system' as const),
   requestQuit: () => {},
-  requestModeChange: vi.fn(async () => {}),
 }
 
-describe('Electron compatibility runtime', () => {
+describe('Electron desktop runtime', () => {
   beforeEach(() => {
     electron.app.isPackaged = false
     electron.browserWindowOptions.length = 0
@@ -224,7 +222,7 @@ describe('Electron compatibility runtime', () => {
     vi.restoreAllMocks()
   })
 
-  it('uses the native macOS frame, Dock icon, and template tray image', async () => {
+  it('uses the macOS material frame, Dock icon, and template tray image', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
     const runtime = new ElectronDesktopRuntime(async () => {})
@@ -240,6 +238,9 @@ describe('Electron compatibility runtime', () => {
       width: 1280,
       height: 840,
       show: false,
+      titleBarStyle: 'hiddenInset',
+      transparent: true,
+      vibrancy: 'sidebar',
       webPreferences: {
         contextIsolation: true,
         nodeIntegration: false,
@@ -248,29 +249,15 @@ describe('Electron compatibility runtime', () => {
       },
     }))
     expect(options).not.toHaveProperty('autoHideMenuBar')
-    for (const option of [
-      'frame',
-      'titleBarStyle',
-      'titleBarOverlay',
-      'trafficLightPosition',
-      'transparent',
-      'vibrancy',
-      'visualEffectState',
-      'backgroundMaterial',
-      'roundedCorners',
-      'thickFrame',
-    ]) {
-      expect(options).not.toHaveProperty(option)
-    }
     expect(electron.browserWindows[0]?.accessibleTitle).toBe('DeepSeek Harness Desktop')
-    expect(spec.readThemeSource).not.toHaveBeenCalled()
+    expect(spec.readThemeSource).toHaveBeenCalled()
     expect(electron.nativeTheme.themeSource).toBe('system')
     expect(electron.browserWindows[0]?.removeMenu).not.toHaveBeenCalled()
     expect(electron.app.dock.setIcon).toHaveBeenCalledWith(electron.appIcon)
     expect(electron.templateIcon.setTemplateImage).toHaveBeenCalledWith(true)
     expect(electron.trays[0]?.image).toBe(electron.templateIcon)
-    expect(electron.menuTemplates[0]).toEqual(expect.arrayContaining([
-      expect.objectContaining({ label: 'Switch to Advanced Mode', enabled: true }),
+    expect(electron.menuTemplates[0]).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: expect.stringContaining('Mode') }),
     ]))
 
     const titleListener = electron.browserWindowOn.mock.calls.find(([event]) => event === 'page-title-updated')?.[1]
@@ -284,7 +271,7 @@ describe('Electron compatibility runtime', () => {
     expect(electron.trays[0]?.off).toHaveBeenCalledWith('click', expect.any(Function))
   })
 
-  it('uses the Windows caption, hidden menu bar, removed menu, and fixed blue tray image', async () => {
+  it('uses the Windows Mica frame, hidden menu bar, removed menu, and fixed blue tray image', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
     const runtime = new ElectronDesktopRuntime(async () => {})
@@ -295,6 +282,11 @@ describe('Electron compatibility runtime', () => {
     expect(electron.browserWindowOptions[0]).toEqual(expect.objectContaining({
       title: 'DeepSeek Harness Desktop',
       autoHideMenuBar: true,
+      titleBarStyle: 'hidden',
+      backgroundMaterial: 'mica',
+      hasShadow: true,
+      roundedCorners: true,
+      thickFrame: true,
     }))
     expect(electron.browserWindows[0]?.accessibleTitle).toBe('DeepSeek Harness Desktop')
     expect(electron.browserWindows[0]?.removeMenu).toHaveBeenCalledOnce()
@@ -344,23 +336,6 @@ describe('Electron compatibility runtime', () => {
     await release()
   })
 
-  it('persists the opposite mode when its tray command is clicked', async () => {
-    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
-    const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
-    const requestModeChange = vi.fn(async () => {})
-    const runtime = new ElectronDesktopRuntime(async () => {})
-    const release = runtime.schedule({ ...spec, requestModeChange })
-
-    await runtime.mountScheduled()
-    const item = (electron.menuTemplates[0] as Array<{ label?: string, click?: () => void }>)
-      .find(candidate => candidate.label === 'Switch to Advanced Mode')
-    expect(item).toBeDefined()
-    item?.click?.()
-    await vi.waitFor(() => { expect(requestModeChange).toHaveBeenCalledWith('advanced') })
-
-    await release()
-  })
-
   it('rebuilds ordered effect-scoped tray contributions without replacing native commands', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
@@ -394,7 +369,6 @@ describe('Electron compatibility runtime', () => {
       'Open DSH Desktop', undefined,
       'Earlier Tool', 'Later Tool', undefined,
       'Check for Updates…', undefined,
-      'Switch to Advanced Mode', undefined,
       'Quit',
     ])
     expect(electron.menuTemplates.at(-1)).toEqual(expect.arrayContaining([
@@ -771,13 +745,13 @@ describe('Electron compatibility runtime', () => {
     expect(electron.dialog.showMessageBox).not.toHaveBeenCalled()
   })
 
-  it('uses advanced macOS material options and offers compatibility mode', async () => {
+  it('uses macOS material options and applies the Host theme preference', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     electron.nativeTheme.themeSource = 'light'
     const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
     const runtime = new ElectronDesktopRuntime(async () => {})
     const readThemeSource = vi.fn(() => 'dark' as const)
-    const release = runtime.schedule({ ...spec, mode: 'advanced', readThemeSource })
+    const release = runtime.schedule({ ...spec, readThemeSource })
 
     runtime.setThemeSource('system')
     expect(electron.nativeTheme.themeSource).toBe('light')
@@ -791,8 +765,8 @@ describe('Electron compatibility runtime', () => {
       transparent: true,
       vibrancy: 'sidebar',
     }))
-    expect(electron.menuTemplates[0]).toEqual(expect.arrayContaining([
-      expect.objectContaining({ label: 'Switch to Compatibility Mode', enabled: true }),
+    expect(electron.menuTemplates[0]).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: expect.stringContaining('Mode') }),
     ]))
 
     runtime.setThemeSource('system')
@@ -803,7 +777,7 @@ describe('Electron compatibility runtime', () => {
     expect(electron.nativeTheme.themeSource).toBe('light')
   })
 
-  it('restores the preceding native appearance when advanced loading fails', async () => {
+  it('restores the preceding native appearance when window loading fails', async () => {
     vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
     electron.nativeTheme.themeSource = 'light'
     electron.loadURL.mockRejectedValueOnce(new Error('renderer unavailable'))
@@ -811,7 +785,6 @@ describe('Electron compatibility runtime', () => {
     const runtime = new ElectronDesktopRuntime(async () => {})
     const release = runtime.schedule({
       ...spec,
-      mode: 'advanced',
       readThemeSource: () => 'dark',
     })
 

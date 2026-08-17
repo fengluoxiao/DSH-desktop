@@ -18,7 +18,7 @@ export {
 } from './boot-health.ts'
 export type { RendererBootLoader, RendererBootReport } from './boot-health.ts'
 export { parseDesktopClientEnvironment } from './environment.ts'
-export type { DesktopClientEnvironment, DesktopClientMode, DesktopClientPlatform } from './environment.ts'
+export type { DesktopClientEnvironment, DesktopClientPlatform } from './environment.ts'
 
 /** Services required by advanced presentation. */
 export const inject = [
@@ -27,12 +27,12 @@ export const inject = [
   'theme',
 ]
 
-/** Register desktop-owned client surfaces for the current BrowserWindow mode. @param ctx - browser Cordis context. */
+/** Register desktop-owned client surfaces for the current BrowserWindow. @param ctx - browser Cordis context. */
 export function apply(ctx: ClientContext): void {
   const environment = parseDesktopClientEnvironment(window.location.search)
   ctx.effect(
     () => startRendererBootReporter(ctx.loader),
     'dsh-plugin-desktop: renderer boot health report',
   )
-  if (environment.mode === 'advanced') applyAdvancedShell(ctx, environment)
+  if (environment.platform !== 'linux') applyAdvancedShell(ctx, environment)
 }

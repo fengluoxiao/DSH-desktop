@@ -1,10 +1,7 @@
-# Desktop Host operations compose around the existing Web bundle. Compatibility
-# mode keeps upstream ownership of the browser carrier and rendered UI.
+# Desktop Host operations compose around the existing Web bundle.
 - insert:
     - id: desktop-shell
       name: dsh-plugin-desktop
-      config:
-        mode: compatibility
     - id: desktop-terminal
       name: dsh-plugin-desktop/terminal
       disabled: !!js process.platform === 'linux'

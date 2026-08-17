@@ -1,15 +1,10 @@
 import type { NativeImage } from 'electron'
 import { describe, expect, it } from 'vitest'
 import type { DesktopShellSpec } from '../src/runtime.ts'
-import {
-  advancedWindowOptions,
-  compatibilityWindowOptions,
-  desktopWindowOptions,
-} from '../src/window-options.ts'
+import { desktopWindowOptions } from '../src/window-options.ts'
 import { WINDOWS_TITLEBAR_HEIGHT } from '../src/window-chrome.ts'
 
 const spec: DesktopShellSpec = {
-  mode: 'compatibility',
   width: 1280,
   height: 840,
   minWidth: 900,
@@ -24,13 +19,45 @@ const spec: DesktopShellSpec = {
   },
   readThemeSource: () => 'system',
   requestQuit: () => {},
-  requestModeChange: async () => {},
 }
 
-describe('compatibility BrowserWindow options', () => {
-  it('preserves the native frame and enables renderer isolation', () => {
+describe('desktop BrowserWindow options', () => {
+  it('uses hidden-inset transparent vibrancy on macOS windows', () => {
+    const options = desktopWindowOptions(spec, {} as NativeImage, 'darwin')
+
+    expect(options).toEqual(expect.objectContaining({
+      titleBarStyle: 'hiddenInset',
+      trafficLightPosition: { x: 16, y: 16 },
+      transparent: true,
+      backgroundColor: '#00000000',
+      vibrancy: 'sidebar',
+      visualEffectState: 'followWindow',
+    }))
+  })
+
+  it('uses native Windows controls, Mica, shadow, and rounded corners', () => {
+    const options = desktopWindowOptions(spec, {} as NativeImage, 'win32')
+
+    expect(options.title).toBe('DeepSeek Harness Desktop')
+    expect(options).toEqual(expect.objectContaining({
+      autoHideMenuBar: true,
+      titleBarStyle: 'hidden',
+      titleBarOverlay: {
+        color: '#00000000',
+        symbolColor: '#7f858f',
+        height: WINDOWS_TITLEBAR_HEIGHT,
+      },
+      backgroundColor: '#00000000',
+      backgroundMaterial: 'mica',
+      hasShadow: true,
+      roundedCorners: true,
+      thickFrame: true,
+    }))
+  })
+
+  it('keeps a plain operating-system frame on Linux', () => {
     const icon = {} as NativeImage
-    const options = compatibilityWindowOptions(spec, icon, 'darwin')
+    const options = desktopWindowOptions(spec, icon, 'linux')
 
     expect(options).toEqual(expect.objectContaining({
       title: '',
@@ -63,62 +90,15 @@ describe('compatibility BrowserWindow options', () => {
     }
   })
 
-  it('uses the native Windows caption while hiding the application menu', () => {
-    const options = compatibilityWindowOptions(spec, {} as NativeImage, 'win32')
-
-    expect(options.title).toBe('DeepSeek Harness Desktop')
-    expect(options.autoHideMenuBar).toBe(true)
-  })
-
-  it('rejects an advanced spec before BrowserWindow construction', () => {
-    expect(() => compatibilityWindowOptions(
-      { ...spec, mode: 'advanced' },
-      {} as NativeImage,
-      'darwin',
-    )).toThrow('unsupported compatibility window mode advanced')
-  })
-
-  it('uses hidden-inset transparent vibrancy on macOS advanced windows', () => {
-    const advanced = { ...spec, mode: 'advanced' as const }
-    const options = advancedWindowOptions(advanced, {} as NativeImage, 'darwin')
-
-    expect(options).toEqual(expect.objectContaining({
-      titleBarStyle: 'hiddenInset',
-      trafficLightPosition: { x: 16, y: 16 },
-      transparent: true,
-      backgroundColor: '#00000000',
-      vibrancy: 'sidebar',
-      visualEffectState: 'followWindow',
-    }))
-    expect(desktopWindowOptions(advanced, {} as NativeImage, 'darwin')).toEqual(options)
-  })
-
-  it('uses native Windows controls, Mica, shadow, and rounded corners in advanced mode', () => {
-    const options = advancedWindowOptions(
-      { ...spec, mode: 'advanced' },
-      {} as NativeImage,
-      'win32',
-    )
-
-    expect(options).toEqual(expect.objectContaining({
-      titleBarStyle: 'hidden',
-      titleBarOverlay: {
-        color: '#00000000',
-        symbolColor: '#7f858f',
-        height: WINDOWS_TITLEBAR_HEIGHT,
-      },
-      backgroundMaterial: 'mica',
-      hasShadow: true,
-      roundedCorners: true,
-      thickFrame: true,
-    }))
-  })
-
-  it('rejects advanced mode on Linux', () => {
-    expect(() => advancedWindowOptions(
-      { ...spec, mode: 'advanced' },
-      {} as NativeImage,
-      'linux',
-    )).toThrow('supported on macOS and Windows')
+  it('enables renderer isolation on every platform', () => {
+    for (const platform of ['darwin', 'win32', 'linux'] as const) {
+      const options = desktopWindowOptions(spec, {} as NativeImage, platform)
+      expect(options.webPreferences).toEqual({
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+        webSecurity: true,
+      })
+    }
   })
 })

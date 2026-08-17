@@ -16,17 +16,15 @@ import {
 
 describe('desktop client environment', () => {
   it('accepts the Electron-owned kebab query markers', () => {
-    expect(parseDesktopClientEnvironment('?dsh-desktop-mode=advanced&dsh-desktop-platform=darwin'))
-      .toEqual({ mode: 'advanced', platform: 'darwin' })
-    expect(parseDesktopClientEnvironment('?dsh-desktop-platform=win32&dsh-desktop-mode=compatibility'))
-      .toEqual({ mode: 'compatibility', platform: 'win32' })
+    expect(parseDesktopClientEnvironment('?dsh-desktop-platform=darwin'))
+      .toEqual({ platform: 'darwin' })
+    expect(parseDesktopClientEnvironment('?dsh-desktop-platform=win32'))
+      .toEqual({ platform: 'win32' })
   })
 
   it.each([
-    ['', 'dsh-desktop-mode'],
-    ['?dsh-desktop-mode=glass&dsh-desktop-platform=darwin', 'dsh-desktop-mode'],
-    ['?dsh-desktop-mode=advanced', 'dsh-desktop-platform'],
-    ['?dsh-desktop-mode=advanced&dsh-desktop-platform=android', 'dsh-desktop-platform'],
+    ['', 'dsh-desktop-platform'],
+    ['?dsh-desktop-platform=android', 'dsh-desktop-platform'],
   ])('fails loud for malformed marker %s', (search, field) => {
     expect(() => parseDesktopClientEnvironment(search)).toThrow(field)
   })

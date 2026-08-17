@@ -6,11 +6,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { composeEntries, initProfile, PROFILE_TEMPLATES } from '@deepseek-ai/dsh-app-boot'
 import {
   DESKTOP_PACKAGE_NAME,
-  desktopShellModeFromSettings,
   desktopBundleList,
   ensureDesktopProfile,
   prepareDesktopProfile,
-  readDesktopShellMode,
 } from '../src/profile.ts'
 
 const homes: string[] = []
@@ -107,7 +105,6 @@ describe('desktop profile composition', () => {
     })
     expect(inserted).toContainEqual(expect.objectContaining({
       name: DESKTOP_PACKAGE_NAME,
-      config: { mode: 'compatibility' },
     }))
     expect(patches).toContainEqual(expect.objectContaining({
       id: 'webserver',
@@ -120,7 +117,6 @@ describe('desktop profile composition', () => {
     expect(readFileSync(prepared.rootConfig, 'utf8')).toBe('[]\n')
     expect(prepared.homeDir).toBe(home)
     expect(fileURLToPath(prepared.bareModuleBaseUrl)).toBe(join(prepared.profile.dir, 'package.json'))
-    expect(prepared.mode).toBe('compatibility')
 
     const rows = composeEntries([prepared.patches])
     for (const [id, name] of [
@@ -131,8 +127,10 @@ describe('desktop profile composition', () => {
       const matching = rows.filter(row => row.id === id)
       expect(matching).toHaveLength(1)
       expect(matching[0]).toEqual(expect.objectContaining({ name }))
-      expect(matching[0]?.disabled).toBeFalsy()
     }
+    expect(rows.find(row => row.id === 'ui-layout')?.disabled).toBe(true)
+    expect(rows.find(row => row.id === 'ui-sidebar')?.disabled).toBeFalsy()
+    expect(rows.find(row => row.id === 'ui-conversation')?.disabled).toBeFalsy()
     expect(rows.find(row => row.id === 'directory-picker')).toEqual(expect.objectContaining({
       name: '@deepseek-ai/dsh-host-directory-picker-auto',
     }))
@@ -166,7 +164,7 @@ describe('desktop profile composition', () => {
     }))
   })
 
-  it('boots a selected Web profile without overriding its compatibility UI rows', () => {
+  it('boots a selected Web profile while preserving third-party UI rows', () => {
     const home = temporaryHome()
     const webDir = join(home, 'profiles', 'web')
     const bundles = PROFILE_TEMPLATES.web
@@ -196,21 +194,18 @@ describe('desktop profile composition', () => {
     })
     expect(rows.find(row => row.id === 'desktop-shell')).toEqual(expect.objectContaining({
       name: 'dsh-plugin-desktop',
-      config: expect.objectContaining({ mode: 'compatibility' }),
+      disabled: false,
     }))
   })
 
-  it('projects advanced YAML settings into the Host and client Loader rows', () => {
+  it('applies the desktop shell composition on native-material platforms', () => {
     const home = temporaryHome()
-    writeFileSync(join(home, 'settings.yaml'), 'dsh-desktop:\n  mode: advanced\n')
 
     const prepared = prepareDesktopProfile(undefined, home, 'darwin')
     const rows = composeEntries([prepared.patches])
 
-    expect(prepared.mode).toBe('advanced')
     expect(rows.find(row => row.id === 'desktop-shell')).toEqual(expect.objectContaining({
       disabled: false,
-      config: expect.objectContaining({ mode: 'advanced' }),
     }))
     expect(rows.find(row => row.id === 'settings')).toEqual(expect.objectContaining({
       config: expect.objectContaining({ dshHome: home }),
@@ -220,26 +215,15 @@ describe('desktop profile composition', () => {
     expect(rows.find(row => row.id === 'ui-conversation')?.disabled).toBe(false)
   })
 
-  it('reads JSON settings and defaults an absent desktop namespace to compatibility', () => {
+  it('keeps the upstream client layout rows on Linux', () => {
     const home = temporaryHome()
-    const path = join(home, 'desktop-settings.json')
-    writeFileSync(path, JSON.stringify({ 'dsh-desktop': { mode: 'advanced' } }))
 
-    expect(readDesktopShellMode({ path })).toBe('advanced')
-    expect(desktopShellModeFromSettings({ unrelated: { enabled: true } })).toBe('compatibility')
-  })
+    const prepared = prepareDesktopProfile(undefined, home, 'linux')
+    const rows = composeEntries([prepared.patches])
 
-  it('rejects invalid settings roots, sections, modes, and YAML', () => {
-    expect(() => desktopShellModeFromSettings([])).toThrow('must be a map')
-    expect(() => desktopShellModeFromSettings({ 'dsh-desktop': true })).toThrow('settings must be a map')
-    expect(() => desktopShellModeFromSettings({ 'dsh-desktop': { mode: 'glass' } })).toThrow(
-      'must be "compatibility" or "advanced"',
-    )
-
-    const home = temporaryHome()
-    const path = join(home, 'invalid.yaml')
-    writeFileSync(path, 'dsh-desktop: [\n')
-    expect(() => readDesktopShellMode({ path })).toThrow('invalid settings document')
+    expect(rows.find(row => row.id === 'ui-layout')?.disabled).toBeFalsy()
+    expect(rows.find(row => row.id === 'ui-sidebar')?.disabled).toBeFalsy()
+    expect(rows.find(row => row.id === 'ui-conversation')?.disabled).toBeFalsy()
   })
 
   it('pins the Windows browse picker and desktop pwsh provider without replacing process boundaries', () => {

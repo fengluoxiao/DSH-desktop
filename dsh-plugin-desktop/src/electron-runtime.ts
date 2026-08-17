@@ -36,18 +36,6 @@ import { downloadDesktopUpdate } from './update-download.ts'
 import type { UpdateCheckResult } from './update-checker.ts'
 import { desktopWindowOptions } from './window-options.ts'
 
-/** Return the presentation mode opposite the active generation. */
-export function nextDesktopShellMode(mode: DesktopShellSpec['mode']): DesktopShellSpec['mode'] {
-  return mode === 'compatibility' ? 'advanced' : 'compatibility'
-}
-
-/** Return the tray command describing the mode that will be activated. */
-export function modeToggleLabel(mode: DesktopShellSpec['mode']): string {
-  return mode === 'compatibility'
-    ? 'Switch to Advanced Mode'
-    : 'Switch to Compatibility Mode'
-}
-
 /**
  * Read the desktop package version instead of Electron's development-app version.
  * @param moduleUrl - module below the package's `src` or `lib` directory.
@@ -118,7 +106,7 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
           this.release = undefined
           this.mountTask = undefined
           if (this.scheduled === spec) {
-            if (spec.mode === 'advanced') nativeTheme.themeSource = previousThemeSource
+            if (this.platform !== 'linux') nativeTheme.themeSource = previousThemeSource
             this.scheduled = undefined
           }
         }
@@ -223,7 +211,7 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
 
   /** @inheritdoc */
   setThemeSource(source: DesktopThemeSource): void {
-    if (this.scheduled?.mode === 'advanced' && this.window !== undefined) {
+    if (this.platform !== 'linux' && this.window !== undefined) {
       nativeTheme.themeSource = source
     }
   }
@@ -463,16 +451,6 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
     if (status.length > 0) template.push({ type: 'separator' }, ...status)
     template.push(
       { type: 'separator' },
-      {
-        label: modeToggleLabel(spec.mode),
-        enabled: this.platform !== 'linux',
-        click: () => {
-          void spec.requestModeChange(nextDesktopShellMode(spec.mode)).catch((cause: unknown) => {
-            process.stderr.write(`dsh-plugin-desktop: failed to change shell mode: ${cause instanceof Error ? cause.message : String(cause)}\n`)
-          })
-        },
-      },
-      { type: 'separator' },
       { label: 'Quit', click: () => { spec.requestQuit(0) } },
     )
     tray.setContextMenu(Menu.buildFromTemplate(template))
@@ -488,7 +466,7 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
     }
     if (this.platform === 'darwin') app.dock?.setIcon(icon)
     const origin = new URL(spec.url).origin
-    if (spec.mode === 'advanced') nativeTheme.themeSource = spec.readThemeSource()
+    if (this.platform !== 'linux') nativeTheme.themeSource = spec.readThemeSource()
     const window = new BrowserWindow(desktopWindowOptions(spec, icon, this.platform))
     window.accessibleTitle = spec.windowTitle
     if (this.platform === 'win32') window.removeMenu()

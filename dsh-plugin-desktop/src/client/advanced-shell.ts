@@ -9,13 +9,13 @@ import { installAdvancedStyles } from './styles.ts'
 import { DesktopThemePresenter } from './theme-presenter.ts'
 
 /**
- * Provide the advanced layout service and own the desktop root slot.
+ * Provide the desktop layout service and own the desktop root slot.
  * @param ctx - active browser Cordis context.
- * @param environment - validated mode and platform marker.
+ * @param environment - validated platform marker.
  */
 export function applyAdvancedShell(ctx: ClientContext, environment: DesktopClientEnvironment): void {
-  if (environment.mode !== 'advanced') {
-    throw new Error(`dsh-plugin-desktop: advanced shell received mode ${JSON.stringify(environment.mode)}`)
+  if (environment.platform === 'linux') {
+    throw new Error('dsh-plugin-desktop: the desktop shell has no native presentation on linux')
   }
 
   const desktopLayout = new DesktopLayoutState()

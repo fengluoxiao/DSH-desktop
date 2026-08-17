@@ -5,16 +5,11 @@ import type { UpdateCheckResult, UpdateRequest } from './update-checker.ts'
 /** Electron platforms supported by the DSH Desktop native adapter. */
 export type DesktopPlatform = 'darwin' | 'win32' | 'linux'
 
-/** Native presentation modes selected by the desktop-shell Cordis row. */
-export type DesktopShellMode = 'compatibility' | 'advanced'
-
 /** Electron appearance source used by native frame and material rendering. */
 export type DesktopThemeSource = 'system' | 'light' | 'dark'
 
 /** Window values resolved from the desktop-shell Cordis row. */
 export interface DesktopWindowConfig {
-  /** Native presentation mode selected before BrowserWindow construction. */
-  mode: DesktopShellMode
   /** Initial window width in CSS pixels. */
   width: number
   /** Initial window height in CSS pixels. */
@@ -130,8 +125,6 @@ export interface DesktopShellSpec extends DesktopWindowConfig {
   readThemeSource(): DesktopThemeSource
   /** Request Cordis teardown followed by native application exit. */
   requestQuit(code: number): void
-  /** Persist another mode through the registered desktop settings scope. */
-  requestModeChange(mode: DesktopShellMode): Promise<void>
 }
 
 /** Electron bootstrap capability supplied before the profile tree mounts. */

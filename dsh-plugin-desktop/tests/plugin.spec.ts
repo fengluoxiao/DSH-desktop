@@ -8,18 +8,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   apply,
   Config,
-  DESKTOP_SETTINGS_NAMESPACE,
   desktopRendererUrl,
-  DesktopSettingsSchema,
   inject,
   type Config as DesktopConfig,
-  type DesktopSettings,
 } from '../src/index.ts'
 import type { DesktopRuntime, DesktopShellSpec } from '../src/runtime.ts'
 import { RENDERER_BOOT_REPORT_PATH, type RendererBootReport } from '../src/renderer-boot-contract.ts'
 
 const config: DesktopConfig = {
-  mode: 'compatibility',
   width: 1280,
   height: 840,
   minWidth: 900,
@@ -32,19 +28,15 @@ interface PluginHarness {
   ctx: Context
   runtime: DesktopRuntime
   shell(): DesktopShellSpec | undefined
-  update: ReturnType<typeof vi.fn<(patch: object) => Promise<void>>>
   restart: ReturnType<typeof vi.fn<() => Promise<void>>>
   setThemeSource: ReturnType<typeof vi.fn<(source: ThemePreference) => void>>
   rendererBoot: ReturnType<typeof vi.fn<(report: RendererBootReport) => void>>
   rendererRoute(): WebRoute | undefined
-  notify(next: DesktopSettings, prev: DesktopSettings): Promise<void>
   notifyTheme(preference: ThemePreference): void
 }
 
 function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginHarness {
   let shell: DesktopShellSpec | undefined
-  let watcher: ((next: DesktopSettings, prev: DesktopSettings) => void | Promise<void>) | undefined
-  const update = vi.fn(async (_patch: object) => {})
   const restart = vi.fn(async () => {})
   const setThemeSource = vi.fn<(source: ThemePreference) => void>()
   const rendererBoot = vi.fn<(report: RendererBootReport) => void>()
@@ -82,12 +74,9 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
       ? { preference: themePreference }
       : undefined),
     register: vi.fn(() => ({
-      get: () => ({ mode: config.mode }),
-      watch: (callback: typeof watcher) => {
-        watcher = callback
-        return () => { watcher = undefined }
-      },
-      update,
+      get: () => ({}),
+      watch: () => () => {},
+      update: vi.fn(async () => {}),
       replace: vi.fn(async () => {}),
     })),
   }
@@ -114,12 +103,10 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
     ctx,
     runtime,
     shell: () => shell,
-    update,
     restart,
     setThemeSource,
     rendererBoot,
     rendererRoute: () => rendererRoute,
-    notify: async (next, prev) => { await watcher?.(next, prev) },
     notifyTheme: (preference) => {
       themePreference = preference
       settingsUpdated?.(settingsNamespace('ui-theme'), { preference })
@@ -128,12 +115,10 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
 }
 
 describe('desktop Host plugin', () => {
-  it('defaults to compatibility mode and validates both schemas', () => {
+  it('applies window size defaults and validates the schema', () => {
     expect(Config({} as DesktopConfig)).toEqual(config)
-    expect(Config({ mode: 'advanced' } as DesktopConfig)).toEqual({ ...config, mode: 'advanced' })
-    expect(DesktopSettingsSchema({} as DesktopSettings)).toEqual({ mode: 'compatibility' })
-    expect(() => Config({ mode: 'custom' } as never)).toThrow()
-    expect(String(DESKTOP_SETTINGS_NAMESPACE)).toBe('dsh-desktop')
+    expect(Config({ width: 1024 } as DesktopConfig)).toEqual({ ...config, width: 1024 })
+    expect(() => Config({ width: 100 } as DesktopConfig)).toThrow()
   })
 
   it('prints a launcher reminder and registers nothing without desktopRuntime', () => {
@@ -161,17 +146,16 @@ describe('desktop Host plugin', () => {
     stderr.mockRestore()
   })
 
-  it('builds the loopback root with validated renderer mode and platform markers', () => {
-    const url = new URL(desktopRendererUrl(43120, 'advanced', 'darwin'))
+  it('builds the loopback root with a validated renderer platform marker', () => {
+    const url = new URL(desktopRendererUrl(43120, 'darwin'))
     expect(url.origin).toBe('http://127.0.0.1:43120')
     expect(url.pathname).toBe('/')
     expect(Object.fromEntries(url.searchParams)).toEqual({
-      'dsh-desktop-mode': 'advanced',
       'dsh-desktop-platform': 'darwin',
     })
   })
 
-  it('registers settings and the active Web port without re-entering Loader settlement', async () => {
+  it('registers the active Web port without re-entering Loader settlement', async () => {
     const harness = createHarness()
     const loaderAwait = vi.fn(() => new Promise<void>(() => {}))
     Object.assign(harness.ctx, { loader: { await: loaderAwait } })
@@ -180,13 +164,9 @@ describe('desktop Host plugin', () => {
 
     expect(inject).toContain('settings')
     expect(inject).not.toContain('loader')
-    const register = vi.mocked(harness.ctx.settings.register)
-    expect(register.mock.calls[0]?.[2]).toEqual(expect.objectContaining({ applies: 'restart' }))
-    expect(register.mock.calls[0]?.[2]).not.toHaveProperty('base')
     expect(loaderAwait).not.toHaveBeenCalled()
     expect(harness.shell()).toEqual(expect.objectContaining({
-      mode: 'compatibility',
-      url: 'http://127.0.0.1:43120/?dsh-desktop-mode=compatibility&dsh-desktop-platform=darwin',
+      url: 'http://127.0.0.1:43120/?dsh-desktop-platform=darwin',
       productName: 'DSH Desktop',
       windowTitle: 'DeepSeek Harness Desktop',
       readThemeSource: expect.any(Function),
@@ -195,11 +175,6 @@ describe('desktop Host plugin', () => {
     expect(harness.shell()?.trayIcons.templatePath.endsWith(join('build', 'tray-iconTemplate.png'))).toBe(true)
     expect(harness.shell()?.trayIcons.bluePath.endsWith(join('build', 'tray-icon-blue.png'))).toBe(true)
     expect(harness.shell()?.readThemeSource()).toBe('system')
-    harness.notifyTheme('dark')
-    expect(harness.setThemeSource).not.toHaveBeenCalled()
-
-    await harness.shell()?.requestModeChange('advanced')
-    expect(harness.update).toHaveBeenCalledWith({ mode: 'advanced' })
   })
 
   it('forwards same-origin renderer boot reports through the Host route', async () => {
@@ -238,27 +213,21 @@ describe('desktop Host plugin', () => {
     },
   )
 
-  it('requests one orderly restart after the settings scope commits another mode', async () => {
-    vi.useFakeTimers()
+  it('projects live built-in theme changes into the native material', () => {
     const harness = createHarness()
     apply(harness.ctx, config)
-
-    await harness.notify({ mode: 'compatibility' }, { mode: 'compatibility' })
-    expect(harness.restart).not.toHaveBeenCalled()
-
-    harness.restart.mockImplementation(() => new Promise<void>(() => {}))
-    await harness.notify({ mode: 'advanced' }, { mode: 'compatibility' })
-    await vi.runAllTimersAsync()
-    expect(harness.restart).toHaveBeenCalledOnce()
-  })
-
-  it('projects live built-in theme changes into an advanced native material', () => {
-    const harness = createHarness()
-    apply(harness.ctx, { ...config, mode: 'advanced' })
 
     expect(harness.shell()?.readThemeSource()).toBe('system')
     harness.notifyTheme('dark')
     expect(harness.setThemeSource).toHaveBeenCalledWith('dark')
+  })
+
+  it('skips theme projection on Linux', () => {
+    const harness = createHarness('linux')
+    apply(harness.ctx, config)
+
+    harness.notifyTheme('dark')
+    expect(harness.setThemeSource).not.toHaveBeenCalled()
   })
 
   it('requires the desktop Web carrier to remain loopback-only', () => {
@@ -266,17 +235,5 @@ describe('desktop Host plugin', () => {
     Object.assign(harness.ctx.webServer, { host: '0.0.0.0' })
 
     expect(() => apply(harness.ctx, config)).toThrow('requires a loopback Web server')
-  })
-
-  it('refuses advanced settings on Linux before persistence', () => {
-    const harness = createHarness('linux')
-    apply(harness.ctx, config)
-    const register = vi.mocked(harness.ctx.settings.register)
-    const options = register.mock.calls[0]?.[2]
-
-    expect(() => options?.validate?.({ mode: 'advanced' })).toThrow(
-      'supported on macOS and Windows',
-    )
-    expect(() => options?.validate?.({ mode: 'compatibility' })).not.toThrow()
   })
 })

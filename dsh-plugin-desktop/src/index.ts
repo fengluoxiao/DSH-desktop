@@ -14,8 +14,6 @@ import {
   handleRendererBootRequest,
   RENDERER_BOOT_REPORT_PATH,
 } from './renderer-boot.ts'
-import type { DesktopShellMode } from './runtime.ts'
-import type {} from './runtime.ts'
 
 /** Stable Cordis plugin name. */
 export const name = 'desktop-shell'
@@ -24,26 +22,10 @@ export const name = 'desktop-shell'
 /** Services required by the desktop shell; `desktopRuntime` is probed, not required. */
 export const inject = ['webServer', 'webRuntime', 'appExit', 'settings']
 
-/** Standard settings namespace shared by tray and configuration surfaces. */
-export const DESKTOP_SETTINGS_NAMESPACE = settingsNamespace('dsh-desktop')
-
 const UI_THEME_SETTINGS_NAMESPACE = settingsNamespace(THEME_SETTINGS_NAMESPACE)
-
-/** Desktop settings presented by the standard settings service. */
-export interface DesktopSettings {
-  /** Native presentation selected for the next application generation. */
-  mode: DesktopShellMode
-}
-
-/** Schema registered with the standard settings service. */
-export const DesktopSettingsSchema: z<DesktopSettings> = z.object({
-  mode: z.union(['compatibility', 'advanced'] as const).default('compatibility'),
-})
 
 /** Native window configuration. */
 export interface Config {
-  /** Native presentation mode selected before BrowserWindow construction. */
-  mode: DesktopShellMode
   /** Initial window width in CSS pixels. */
   width: number
   /** Initial window height in CSS pixels. */
@@ -56,7 +38,6 @@ export interface Config {
 
 /** Validated native window configuration. */
 export const Config: z<Config> = z.object({
-  mode: z.union(['compatibility', 'advanced'] as const).default('compatibility'),
   width: z.number().step(1).min(800).default(1280),
   height: z.number().step(1).min(600).default(840),
   minWidth: z.number().step(1).min(640).default(900),
@@ -66,17 +47,14 @@ export const Config: z<Config> = z.object({
 /**
  * Construct the unmodified upstream Web root URL.
  * @param port - active loopback Web server port.
- * @param mode - active native presentation mode.
  * @param platform - active Electron platform.
  * @returns the URL loaded by the BrowserWindow.
  */
 export function desktopRendererUrl(
   port: number,
-  mode: DesktopShellMode,
   platform: Context['desktopRuntime']['platform'],
 ): string {
   const url = new URL(`http://127.0.0.1:${String(port)}/`)
-  url.searchParams.set('dsh-desktop-mode', mode)
   url.searchParams.set('dsh-desktop-platform', platform)
   return url.href
 }
@@ -111,18 +89,6 @@ export function apply(ctx: Context, config: Config): void {
     templatePath: fileURLToPath(new URL('../build/tray-iconTemplate.png', import.meta.url)),
     bluePath: fileURLToPath(new URL('../build/tray-icon-blue.png', import.meta.url)),
   }
-  const settings = ctx.settings.register(
-    DESKTOP_SETTINGS_NAMESPACE,
-    DesktopSettingsSchema,
-    {
-      applies: 'restart',
-      validate: (value) => {
-        if (value.mode === 'advanced' && runtime.platform === 'linux') {
-          throw new Error('dsh-plugin-desktop: advanced shell mode is supported on macOS and Windows')
-        }
-      },
-    },
-  )
   const rendererOrigin = `http://127.0.0.1:${String(ctx.webServer.port)}`
   ctx.effect(
     () => ctx.webServer.register({
@@ -137,28 +103,7 @@ export function apply(ctx: Context, config: Config): void {
     }),
     'dsh-plugin-desktop: renderer boot report route',
   )
-  ctx.effect(() => {
-    let pending: ReturnType<typeof setImmediate> | undefined
-    const stopWatching = settings.watch((next) => {
-      if (next.mode === config.mode) {
-        if (pending !== undefined) clearImmediate(pending)
-        pending = undefined
-        return
-      }
-      pending ??= setImmediate(() => {
-        pending = undefined
-        void runtime.requestRestart().catch((cause: unknown) => {
-          ctx.logger.error('dsh-plugin-desktop: failed to restart after mode change')
-          ctx.logger.error(cause)
-        })
-      })
-    })
-    return () => {
-      stopWatching()
-      if (pending !== undefined) clearImmediate(pending)
-    }
-  }, 'dsh-plugin-desktop: restart after mode change')
-  if (config.mode === 'advanced') {
+  if (runtime.platform !== 'linux') {
     ctx.on('settings/updated', (namespace, next) => {
       if (namespace !== UI_THEME_SETTINGS_NAMESPACE) return
       runtime.setThemeSource((next as ThemeSettings).preference)
@@ -167,7 +112,7 @@ export function apply(ctx: Context, config: Config): void {
   ctx.effect(
     () => runtime.schedule({
       ...config,
-      url: desktopRendererUrl(ctx.webServer.port, config.mode, runtime.platform),
+      url: desktopRendererUrl(ctx.webServer.port, runtime.platform),
       productName: 'DSH Desktop',
       windowTitle: 'DeepSeek Harness Desktop',
       iconPath,
@@ -175,12 +120,11 @@ export function apply(ctx: Context, config: Config): void {
       readThemeSource: () => {
         const theme = ctx.settings.get(UI_THEME_SETTINGS_NAMESPACE) as ThemeSettings | undefined
         if (theme === undefined) {
-          throw new Error('dsh-plugin-desktop: advanced shell requires the ui-theme settings namespace')
+          throw new Error('dsh-plugin-desktop: the desktop shell requires the ui-theme settings namespace')
         }
         return theme.preference
       },
       requestQuit: appExit,
-      requestModeChange: async mode => settings.update({ mode }),
     }),
     'dsh-plugin-desktop: native shell generation',
   )

@@ -1,25 +1,16 @@
-/** BrowserWindow construction for compatibility and advanced shells. */
+/** BrowserWindow construction for the desktop-owned native shells. */
 
 import type { BrowserWindowConstructorOptions, NativeImage } from 'electron'
 import type { DesktopPlatform, DesktopShellSpec } from './runtime.ts'
 import { WINDOWS_TITLEBAR_HEIGHT } from './window-chrome.ts'
 
-/**
- * Build a secure BrowserWindow while preserving the operating system frame.
- * @param spec - shell values resolved from the active Cordis row.
- * @param icon - validated application icon.
- * @param platform - current Electron platform.
- * @returns options with a native frame and no custom materials.
- */
-export function compatibilityWindowOptions(
+/** Secure baseline shared by every desktop window. */
+function baseWindowOptions(
   spec: DesktopShellSpec,
   icon: NativeImage,
   platform: DesktopPlatform,
 ): BrowserWindowConstructorOptions {
-  if (spec.mode !== 'compatibility') {
-    throw new Error(`dsh-plugin-desktop: unsupported compatibility window mode ${spec.mode}`)
-  }
-  const options: BrowserWindowConstructorOptions = {
+  return {
     title: platform === 'win32' ? spec.windowTitle : '',
     width: spec.width,
     height: spec.height,
@@ -34,40 +25,22 @@ export function compatibilityWindowOptions(
       webSecurity: true,
     },
   }
-  if (platform === 'win32') options.autoHideMenuBar = true
-  return options
 }
 
 /**
  * Build the native material window used by the desktop-owned advanced shell.
+ * Linux has no desktop material, so it keeps a plain operating-system frame.
  * @param spec - shell values resolved from the active Cordis row.
  * @param icon - validated application icon.
  * @param platform - current Electron platform.
  * @returns platform-native glass and window-control options.
  */
-export function advancedWindowOptions(
+export function desktopWindowOptions(
   spec: DesktopShellSpec,
   icon: NativeImage,
   platform: DesktopPlatform,
 ): BrowserWindowConstructorOptions {
-  if (spec.mode !== 'advanced') {
-    throw new Error(`dsh-plugin-desktop: unsupported advanced window mode ${spec.mode}`)
-  }
-  const options: BrowserWindowConstructorOptions = {
-    title: platform === 'win32' ? spec.windowTitle : '',
-    width: spec.width,
-    height: spec.height,
-    minWidth: spec.minWidth,
-    minHeight: spec.minHeight,
-    show: false,
-    icon,
-    webPreferences: {
-      contextIsolation: true,
-      nodeIntegration: false,
-      sandbox: true,
-      webSecurity: true,
-    },
-  }
+  const options = baseWindowOptions(spec, icon, platform)
   if (platform === 'darwin') {
     return {
       ...options,
@@ -96,22 +69,5 @@ export function advancedWindowOptions(
       thickFrame: true,
     }
   }
-  throw new Error('dsh-plugin-desktop: advanced shell mode is supported on macOS and Windows')
-}
-
-/**
- * Select the BrowserWindow options for the active presentation mode.
- * @param spec - active shell generation.
- * @param icon - validated application icon.
- * @param platform - current Electron platform.
- * @returns mode-specific BrowserWindow options.
- */
-export function desktopWindowOptions(
-  spec: DesktopShellSpec,
-  icon: NativeImage,
-  platform: DesktopPlatform,
-): BrowserWindowConstructorOptions {
-  return spec.mode === 'compatibility'
-    ? compatibilityWindowOptions(spec, icon, platform)
-    : advancedWindowOptions(spec, icon, platform)
+  return options
 }
