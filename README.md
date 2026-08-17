@@ -1,51 +1,73 @@
-# DSH Desktop（定制版）
+# DSH Desktop
 
-基于 [anywhere-labs/deepseek-harness-desktop](https://github.com/anywhere-labs/deepseek-harness-desktop)（MIT）二次开发的 DeepSeek Harness 桌面客户端。
+DeepSeek Harness 的桌面客户端：本地 AI Agent 工作台，开箱即用。
 
-## 与上游的差异
+内置完整运行时，无需安装 Node.js、pnpm 或任何命令行环境——下载、安装、打开即用。
 
-本分支在上游基础上做了以下改动：
+## 特性
 
-- **透明标题栏常驻**：删除兼容/高级双模式，Windows 始终使用隐藏标题栏 + 悬浮窗控 + Mica 材质 + 圆角窗口；macOS 始终使用透明 vibrancy；Linux 保留朴素原生窗口（平台兜底，不再是可选模式）
-- **系统文件夹选择器**：Windows 上选择工作区目录改用 Win32 原生文件夹对话框（`IFileOpenDialog`，模态附着于应用窗口），替代应用内的网页目录浏览器
-- **Harness 运行时热更新**：壳与 Harness 核心解耦——启动后自动检查 npm registry 上的 `@deepseek-ai/dsh` 新版本，发现后弹窗提示，确认即用内置 pnpm 安装到运行时覆盖层（`<DSH_HOME>/harness-runtime/`），重启生效；新版本启动失败自动回退到内置运行时。**上游 Harness 发新版不再需要重新打包壳**
-- **界面检查更新按钮**：侧边栏底部新增「检查更新」按钮，点击即触发上述检查
+- **开箱即用**：内置 Electron、Node.js 运行时与 Harness 核心，安装包一步到位
+- **原生桌面体验**：透明标题栏、Mica 材质窗口、圆角、系统托盘常驻，窗口跟随系统主题
+- **原生文件夹选择**：选择工作区目录直接使用 Windows 系统对话框
+- **运行时热更新**：Harness 核心与壳分离。内置更新器自动检查上游新版本，提示确认后一键安装，重启即生效——核心常新，壳不用换
+- **插件生态**：一切皆插件。模型、工具、界面、工作流都可以作为插件组合进同一运行时
+- **内置终端**：一键打开预配置好的 DSH 命令环境
+
+## 安装
+
+| 平台 | 方式 |
+| --- | --- |
+| Windows x64 | 运行 NSIS 安装程序 |
+| macOS (Apple Silicon) | 打开 DMG，拖入 Applications |
+
+首次启动自动创建默认 `desktop` 工作配置并启动本地服务。
+
+## 更新
+
+应用内侧边栏底部点击「**检查更新**」，或等待启动后的自动检查：
+
+- **Harness 核心更新**：弹窗提示 → 确认 → 自动下载安装 → 重启生效。新核心启动失败时自动回退到上一个可用版本
+- **壳更新**：托盘菜单「Check for Updates…」检查壳自身的新版本
 
 ## 开发
 
-环境要求：Node.js ≥ 24、Corepack（Yarn 4 自动接管）。
+环境要求：Node.js ≥ 24、Corepack。
 
 ```sh
 corepack yarn install --immutable
-corepack yarn dev        # 构建并启动桌面应用
+corepack yarn dev        # 构建并启动应用
 corepack yarn check      # 构建 + 类型检查 + 测试 + 冒烟校验
+corepack yarn dist:win   # 打包 Windows 安装包
+corepack yarn dist:mac   # 打包 macOS DMG
 ```
 
-打包 Windows 安装包：
+### 目录结构
+
+```
+dsh-plugin-desktop/     桌面壳源码（窗口、托盘、终端、更新、目录选择）
+├── src/
+│   ├── main.ts                 主进程入口与启动编排
+│   ├── electron-runtime.ts     窗口 / 托盘 / 对话框等原生能力
+│   ├── window-options.ts       窗口构造（标题栏、Mica、圆角参数）
+│   ├── directory-picker.ts     系统文件夹选择器
+│   ├── harness-updates.ts      Harness 核心热更新
+│   ├── harness-runtime.ts      运行时覆盖层管理
+│   └── client/                 渲染端外壳（布局、样式、界面按钮）
+dsh-community-fabric/   插件协议
+dsh-community-market/   插件市场
+deepseek-harness/       Harness 核心源码（固定版本）
+```
+
+## 插件开发
+
+插件是为 DSH 添加能力的扩展包。桌面插件可以访问托盘、工作配置、终端等桌面能力。通过内置终端管理插件：
 
 ```sh
-corepack yarn dist:win
+dsh plugin add <插件名>
+dsh plugin remove <插件名>
+dsh plugin update
 ```
 
-## 目录结构
+## 开源说明
 
-```
-dsh-plugin-desktop/     桌面壳全部源码（窗口、托盘、终端、更新、目录选择器）
-├── src/
-│   ├── main.ts                 Electron 主进程入口与启动编排
-│   ├── electron-runtime.ts     窗口/托盘/对话框等原生能力实现
-│   ├── window-options.ts       窗口构造（Mica、透明标题栏参数在这调）
-│   ├── directory-picker.ts     系统文件夹选择器 Host 后端
-│   ├── harness-updates.ts      Harness 热更新插件（检查/提示/安装/回滚）
-│   ├── harness-runtime.ts      运行时覆盖层状态与解析锚点
-│   └── client/                 渲染端桌面外壳（布局、样式、更新按钮）
-dsh-community-fabric/   插件协议草案
-dsh-community-market/   插件市场设计文档
-deepseek-harness/       上游 DeepSeek Harness 固定版本源码（一般不需要动）
-```
-
-## 致谢
-
-- [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（核心智能体与插件系统）
-- [DSH Desktop](https://github.com/anywhere-labs/deepseek-harness-desktop)（桌面端上游，MIT）
-- [Cordis](https://github.com/cordiverse/cordis) / [Koishi.js](https://koishi.chat/)（插件化基础）
+本项目基于 MIT 协议发布，构建于以下开源项目之上：[DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)、[deepseek-harness-desktop](https://github.com/anywhere-labs/deepseek-harness-desktop)、[Cordis](https://github.com/cordiverse/cordis)、[Koishi.js](https://koishi.chat/)。
