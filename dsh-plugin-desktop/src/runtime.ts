@@ -163,6 +163,13 @@ export interface DesktopRuntime {
   /** Open a native terminal containing packaged DSH command shims. */
   openTerminal(): void
 
+  /**
+   * Open the native OS directory chooser owned by the desktop window.
+   * @param signal - caller lifetime; an already-aborted signal skips the chooser.
+   * @returns the chosen absolute path, or null when the operator cancels.
+   */
+  pickDirectory(signal?: AbortSignal): Promise<string | null>
+
   /** Accept the terminal client Loader outcome for the mounted generation. */
   reportRendererBoot(report: RendererBootReport): void
 

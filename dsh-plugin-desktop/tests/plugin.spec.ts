@@ -64,6 +64,7 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
     show: () => {},
     registerTrayItem: () => ({ refresh: () => {}, dispose: () => {} }),
     openTerminal: () => {},
+    pickDirectory: async () => null,
     reportRendererBoot: rendererBoot,
     setThemeSource,
     requestRestart: restart,

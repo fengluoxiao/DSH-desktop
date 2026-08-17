@@ -194,6 +194,23 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
   }
 
   /** @inheritdoc */
+  async pickDirectory(signal?: AbortSignal): Promise<string | null> {
+    if (signal?.aborted) return null
+    const window = this.window
+    if (window === undefined || window.isDestroyed()) {
+      throw new Error('dsh-plugin-desktop: directory picking requires the mounted desktop window')
+    }
+    // Electron presents the system IFileOpenDialog in folder mode, modal to
+    // the desktop window; the abort signal cannot dismiss it once shown.
+    const result = await dialog.showOpenDialog(window, {
+      title: 'Select Workspace Directory',
+      defaultPath: app.getPath('home'),
+      properties: ['openDirectory', 'createDirectory'],
+    })
+    return result.canceled ? null : (result.filePaths[0] ?? null)
+  }
+
+  /** @inheritdoc */
   reportRendererBoot(report: RendererBootReport): void {
     if (this.rendererBootReported) return
     this.rendererBootReported = true

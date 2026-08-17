@@ -35,6 +35,10 @@
       "types": "./lib/types/windows-pwsh-sandbox.d.ts",
       "default": "./lib/windows-pwsh-sandbox.js"
     },
+    "./directory-picker": {
+      "types": "./lib/types/directory-picker.d.ts",
+      "default": "./lib/directory-picker.js"
+    },
     "./terminal": {
       "types": "./lib/types/terminal.d.ts",
       "default": "./lib/terminal.js"
@@ -158,6 +162,7 @@
     "@deepseek-ai/dsh-goal": "0.1.0-rc.6",
     "@deepseek-ai/dsh-home-paths": "0.1.0-rc.6",
     "@deepseek-ai/dsh-host-directory-picker-browse": "0.1.0-rc.6",
+    "@deepseek-ai/dsh-host-directory-picker": "0.1.0-rc.6",
     "@deepseek-ai/dsh-host-directory-picker-native": "0.1.0-rc.6",
     "@deepseek-ai/dsh-host-plugin-inventory": "0.1.0-rc.6",
     "@deepseek-ai/dsh-host-webserver": "0.1.0-rc.6",

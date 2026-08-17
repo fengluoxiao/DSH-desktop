@@ -53,6 +53,7 @@ const electron = vi.hoisted(() => {
   const dialog = {
     showErrorBox: vi.fn(),
     showMessageBox: vi.fn(async () => ({ response: 0, checkboxChecked: false })),
+    showOpenDialog: vi.fn(async () => ({ canceled: true, filePaths: [] as string[] })),
   }
   const appIcon = {
     isEmpty: vi.fn(() => false),
@@ -332,6 +333,41 @@ describe('Electron desktop runtime', () => {
     await mounted
     expect(beforeInteractive).toHaveBeenCalledOnce()
     expect(electron.trays).toHaveLength(1)
+
+    await release()
+  })
+
+  it('opens the window-modal system folder chooser for directory picks', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
+    const runtime = new ElectronDesktopRuntime(async () => {})
+    const release = runtime.schedule(spec)
+
+    electron.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: false, filePaths: ['C:\\workspace'] })
+    await runtime.mountScheduled()
+
+    await expect(runtime.pickDirectory(new AbortController().signal)).resolves.toBe('C:\\workspace')
+    expect(electron.dialog.showOpenDialog).toHaveBeenCalledWith(
+      electron.browserWindows[0],
+      expect.objectContaining({ properties: ['openDirectory', 'createDirectory'] }),
+    )
+    electron.dialog.showOpenDialog.mockResolvedValueOnce({ canceled: true, filePaths: [] })
+    await expect(runtime.pickDirectory()).resolves.toBeNull()
+    const controller = new AbortController()
+    controller.abort()
+    await expect(runtime.pickDirectory(controller.signal)).resolves.toBeNull()
+    expect(electron.dialog.showOpenDialog).toHaveBeenCalledTimes(2)
+
+    await release()
+  })
+
+  it('rejects directory picks before the window mounts', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+    const { ElectronDesktopRuntime } = await import('../src/electron-runtime.ts')
+    const runtime = new ElectronDesktopRuntime(async () => {})
+    const release = runtime.schedule(spec)
+
+    await expect(runtime.pickDirectory()).rejects.toThrow('requires the mounted desktop window')
 
     await release()
   })

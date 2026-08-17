@@ -226,7 +226,7 @@ describe('desktop profile composition', () => {
     expect(rows.find(row => row.id === 'ui-conversation')?.disabled).toBeFalsy()
   })
 
-  it('pins the Windows browse picker and desktop pwsh provider without replacing process boundaries', () => {
+  it('pins the desktop native picker and desktop pwsh provider without replacing process boundaries', () => {
     const home = temporaryHome()
     writeFileSync(join(home, 'cordis.patch.yml'), [
       '- id: pwsh-sandbox',
@@ -245,15 +245,16 @@ describe('desktop profile composition', () => {
       disabled: true,
     }))
     expect(rows).toContainEqual(expect.objectContaining({
-      id: 'desktop-directory-picker-browse-host',
-      name: '@deepseek-ai/dsh-host-directory-picker-browse',
+      id: 'desktop-directory-picker-host',
+      name: 'dsh-plugin-desktop/directory-picker',
     }))
     expect(rows).toContainEqual(expect.objectContaining({
-      id: 'desktop-directory-picker-browse-surface',
-      name: '@deepseek-ai/dsh-client-ui-directory-picker-browse',
+      id: 'desktop-directory-picker-native-surface',
+      name: '@deepseek-ai/dsh-client-ui-directory-picker-native',
     }))
     expect(rows.map(row => row.name)).not.toContain('@deepseek-ai/dsh-host-directory-picker-native')
-    expect(rows.map(row => row.name)).not.toContain('@deepseek-ai/dsh-client-ui-directory-picker-native')
+    expect(rows.map(row => row.name)).not.toContain('@deepseek-ai/dsh-host-directory-picker-browse')
+    expect(rows.map(row => row.name)).not.toContain('@deepseek-ai/dsh-client-ui-directory-picker-browse')
     expect(rows.find(row => row.id === 'subprocess')).toEqual({
       id: 'subprocess',
       name: '@deepseek-ai/dsh-subprocess-local',
