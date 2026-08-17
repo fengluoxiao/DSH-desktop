@@ -76,6 +76,9 @@ try {
       showManualCheckResult: async () => {},
       downloadAndOpen: async () => {},
       notify: () => {},
+      confirmHarnessUpdate: async () => false,
+      showHarnessCheckResult: async () => {},
+      confirmHarnessRestart: async () => false,
     },
     schedule(spec) {
       mountedSpec = spec
@@ -109,6 +112,11 @@ try {
     async (host) => {
       host.provide(DSH_LAUNCH_ENVIRONMENT_KEY, createLaunchEnvironmentSnapshot([]))
       host.provide('desktopRuntime', runtime)
+      host.provide('desktopHarnessRuntime', {
+        homeDir: home,
+        currentVersion: prepared.harnessVersion,
+        overlayActive: prepared.harnessOverlayActive,
+      })
       host.provide('desktopPnpmBootstrap', {
         activeProfileName: 'desktop',
         activeProfileDir: prepared.profile.dir,

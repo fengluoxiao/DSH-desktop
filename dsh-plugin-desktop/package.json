@@ -59,6 +59,14 @@
       "types": "./lib/types/updates.d.ts",
       "default": "./lib/updates.js"
     },
+    "./harness-updates": {
+      "types": "./lib/types/harness-updates.d.ts",
+      "default": "./lib/harness-updates.js"
+    },
+    "./harness-runtime": {
+      "types": "./lib/types/harness-runtime.d.ts",
+      "default": "./lib/harness-runtime.js"
+    },
     "./package.json": "./package.json"
   },
   "files": [

@@ -18,6 +18,7 @@ import {
   installDesktopPnpmRuntime,
 } from './desktop-runtime-environment.ts'
 import { ElectronDesktopRuntime } from './electron-runtime.ts'
+import { disableHarnessRuntimeOverlay } from './harness-runtime.ts'
 import { installProfilePackageResolver } from './module-resolution.ts'
 import { packagedDependencyPath } from './packaged-runtime-path.ts'
 import {
@@ -117,6 +118,8 @@ async function start(): Promise<void> {
   let removeShutdownRequests: (() => void) | undefined
   let disposeDshRuntime: (() => void) | undefined
   let disposePnpmRuntime: (() => void) | undefined
+  let harnessHome: string | undefined
+  let harnessOverlayActive = false
   let runtime!: ElectronDesktopRuntime
   const nativeExit = createDesktopExitCoordinator(
     {
@@ -143,8 +146,18 @@ async function start(): Promise<void> {
       markDesktopProfileHealthy(profileStatePath, profileStartup.profileName)
     } else {
       markDesktopProfileFailed(profileStatePath, profileStartup.profileName)
+      if (harnessOverlayActive && harnessHome !== undefined) {
+        // A failing overlay generation rolls itself back: park the overlay and
+        // relaunch once on the bundled runtime instead of offering recovery.
+        const home = harnessHome
+        void disableHarnessRuntimeOverlay(home)
+          .then(() => runtime.requestRestart())
+          .catch((cause: unknown) => {
+            process.stderr.write(`${BIN_NAME}: failed to roll back the Harness overlay: ${cause instanceof Error ? cause.message : String(cause)}\n`)
+          })
+      }
     }
-  })
+  }, () => !harnessOverlayActive)
   const finalExit = (code: number): void => { nativeExit.finish(code) }
   shutdown = createDesktopShutdown(
     async () => {
@@ -214,6 +227,8 @@ async function start(): Promise<void> {
       process.platform,
       activeProfileName,
     )
+    harnessHome = homeDir
+    harnessOverlayActive = prepared.harnessOverlayActive
     const dshBootstrapPath = fileURLToPath(new URL('./desktop-cli.js', import.meta.url))
     const dshRuntime = process.platform === 'win32'
       ? installDesktopDshRuntime({
@@ -264,6 +279,11 @@ async function start(): Promise<void> {
         hostCtx.provide(DSH_LAUNCH_ENVIRONMENT_KEY, environment)
         hostCtx.provide('desktopRuntime', runtime)
         hostCtx.provide('desktopPnpmBootstrap', desktopPnpmBootstrap)
+        hostCtx.provide('desktopHarnessRuntime', {
+          homeDir,
+          currentVersion: prepared.harnessVersion,
+          overlayActive: prepared.harnessOverlayActive,
+        })
         await hostCtx.plugin(DesktopProfileService, {
           current: {
             name: activeProfileName,
@@ -300,6 +320,14 @@ async function start(): Promise<void> {
     }
   } catch (cause) {
     process.stderr.write(`${BIN_NAME}: ${cause instanceof Error ? cause.stack ?? cause.message : String(cause)}\n`)
+    if (harnessOverlayActive && harnessHome !== undefined) {
+      try {
+        await disableHarnessRuntimeOverlay(harnessHome)
+        process.stderr.write(`${BIN_NAME}: parked the failing Harness overlay; the next launch uses the bundled runtime\n`)
+      } catch (stateCause) {
+        process.stderr.write(`${BIN_NAME}: failed to park the Harness overlay: ${stateCause instanceof Error ? stateCause.message : String(stateCause)}\n`)
+      }
+    }
     let exitCode = 1
     if (profileStartup !== undefined && profileStatePath !== undefined) {
       const retryLastKnownGood = profileStartup.profileName !== profileStartup.state.lastKnownGood

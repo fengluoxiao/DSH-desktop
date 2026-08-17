@@ -25,6 +25,10 @@ import { resolveDshHome } from '@deepseek-ai/dsh-home-paths'
 import FileSettingsProvider, {
   type Config as SettingsFileConfig,
 } from '@deepseek-ai/dsh-settings-file'
+import {
+  harnessVersionFromAnchor,
+  resolveHarnessInstallAnchor,
+} from './harness-runtime.ts'
 import { unpackedAsarPath } from './packaged-runtime-path.ts'
 
 /** Persistent profile managed by the desktop launcher and the ordinary dsh plugin command. */
@@ -77,6 +81,10 @@ export interface PreparedDesktopProfile {
   patches: PatchOptions[]
   /** Optional Client UI entries skipped because this profile cannot resolve them. */
   skippedOptionalEntries: SkippedOptionalEntry[]
+  /** Effective Harness family version for this desktop generation. */
+  harnessVersion: string
+  /** Whether this generation resolves the Harness runtime from the update overlay. */
+  harnessOverlayActive: boolean
 }
 
 /** User patch entry skipped to keep a profile bootable. */
@@ -134,8 +142,8 @@ export function ensureDesktopProfile(home: string = resolveDshHome()): string {
 }
 
 /** Resolve the agent presets shipped by the matching dsh CLI dependency. */
-function shippedPresetRoot(): string {
-  const require = createRequire(import.meta.url)
+function shippedPresetRoot(anchor: string): string {
+  const require = createRequire(pathToFileURL(anchor).href)
   return join(dirname(require.resolve('@deepseek-ai/dsh/package.json')), 'config', 'agent-presets')
 }
 
@@ -237,7 +245,12 @@ export function prepareDesktopProfile(
     ? ensureDesktopProfile(home)
     : resolveProfileDir(profileName, home)
   healProfilesModuleFallback(INSTALL_ANCHOR, home)
-  const profile = loadProfile(BIN_NAME, profileName, INSTALL_ANCHOR, home)
+  const runtimeAnchor = resolveHarnessInstallAnchor(home, INSTALL_ANCHOR)
+  if (runtimeAnchor !== INSTALL_ANCHOR) {
+    // The second pass lets overlay links win over the bundled farm entries.
+    healProfilesModuleFallback(runtimeAnchor, home)
+  }
+  const profile = loadProfile(BIN_NAME, profileName, runtimeAnchor, home)
   const rootConfig = join(profileDir, DESKTOP_PROFILE_ROOT)
   const bareModuleBaseUrl = pathToFileURL(join(profile.dir, 'package.json')).href
   writeFileSync(rootConfig, '[]\n')
@@ -303,7 +316,7 @@ export function prepareDesktopProfile(
       id: 'agent-presets',
       config: {
         ...rowConfig(presets),
-        roots: [{ path: shippedPresetRoot(), trust: 'system' }],
+        roots: [{ path: shippedPresetRoot(runtimeAnchor), trust: 'system' }],
       },
     })
   }
@@ -380,6 +393,8 @@ export function prepareDesktopProfile(
     bareModuleBaseUrl,
     patches: structuredClone(patches),
     skippedOptionalEntries,
+    harnessVersion: harnessVersionFromAnchor(runtimeAnchor),
+    harnessOverlayActive: runtimeAnchor !== INSTALL_ANCHOR,
   }
 }
 

@@ -97,6 +97,12 @@ export interface DesktopUpdateAdapter {
   downloadAndOpen(version: string, signal: AbortSignal): Promise<void>
   /** Present a native status notification without blocking the Host tree. */
   notify(notification: DesktopNotification): void
+  /** Ask whether one newer Harness runtime may be installed into the overlay. */
+  confirmHarnessUpdate(currentVersion: string, latestVersion: string): Promise<boolean>
+  /** Present the outcome of a user-triggered Harness version check. */
+  showHarnessCheckResult(result: 'failed' | 'up-to-date', currentVersion: string): Promise<void>
+  /** Ask whether to restart now so an installed Harness update takes effect. */
+  confirmHarnessRestart(version: string): Promise<boolean>
 }
 
 /** Profile identity needed to open the packaged DSH command environment. */

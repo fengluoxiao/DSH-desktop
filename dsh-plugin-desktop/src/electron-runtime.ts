@@ -64,6 +64,9 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
     showManualCheckResult: result => this.showManualUpdateCheckResult(result),
     downloadAndOpen: (version, signal) => this.downloadAndOpenUpdate(version, signal),
     notify: notification => { this.showNotification(notification) },
+    confirmHarnessUpdate: (currentVersion, latestVersion) => this.confirmHarnessUpdate(currentVersion, latestVersion),
+    showHarnessCheckResult: (result, currentVersion) => this.showHarnessCheckResult(result, currentVersion),
+    confirmHarnessRestart: version => this.confirmHarnessRestart(version),
   }
 
   private window: BrowserWindow | undefined
@@ -79,6 +82,7 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
   constructor(
     private readonly restart: () => Promise<void>,
     private readonly onRendererBoot: (report: RendererBootReport) => void = () => {},
+    private readonly offerRendererRecovery: (report: RendererBootReport) => boolean = () => true,
   ) {
     if (process.platform !== 'darwin' && process.platform !== 'win32' && process.platform !== 'linux') {
       throw new Error(`dsh-plugin-desktop: unsupported Electron platform ${process.platform}`)
@@ -219,7 +223,7 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
     } catch (cause) {
       process.stderr.write(`dsh-plugin-desktop: failed to persist renderer boot health: ${cause instanceof Error ? cause.message : String(cause)}\n`)
     }
-    if (report.status === 'failed') {
+    if (report.status === 'failed' && this.offerRendererRecovery(report)) {
       void this.showRendererBootRecovery(report).catch((cause: unknown) => {
         process.stderr.write(`dsh-plugin-desktop: failed to show plugin recovery: ${cause instanceof Error ? cause.message : String(cause)}\n`)
       })
@@ -360,6 +364,61 @@ export class ElectronDesktopRuntime implements DesktopRuntime {
       defaultId: 0,
       noLink: true,
     })
+  }
+
+  /** Ask before installing one newer Harness runtime into the overlay. */
+  private async confirmHarnessUpdate(currentVersion: string, latestVersion: string): Promise<boolean> {
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: 'DeepSeek Harness Update Available',
+      message: `DeepSeek Harness ${latestVersion} is available.`,
+      detail: `Installed runtime: ${currentVersion}\n\nDownload and install it now? The update takes effect after a restart — the DSH Desktop shell itself stays unchanged.`,
+      buttons: ['Update Now', 'Later'],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+    })
+    return result.response === 0
+  }
+
+  /** Report one user-triggered Harness version check. */
+  private async showHarnessCheckResult(result: 'failed' | 'up-to-date', currentVersion: string): Promise<void> {
+    if (result === 'failed') {
+      await dialog.showMessageBox({
+        type: 'warning',
+        title: 'Unable to Check for Harness Updates',
+        message: 'DSH Desktop could not check for Harness updates.',
+        detail: 'Please try again later.',
+        buttons: ['OK'],
+        defaultId: 0,
+        noLink: true,
+      })
+      return
+    }
+    await dialog.showMessageBox({
+      type: 'info',
+      title: 'DeepSeek Harness Is Up to Date',
+      message: 'No newer version of DeepSeek Harness is available.',
+      detail: `Installed runtime: ${currentVersion}`,
+      buttons: ['OK'],
+      defaultId: 0,
+      noLink: true,
+    })
+  }
+
+  /** Ask whether to restart now so a freshly installed Harness runtime activates. */
+  private async confirmHarnessRestart(version: string): Promise<boolean> {
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: 'DeepSeek Harness Update Installed',
+      message: `DeepSeek Harness ${version} has been installed.`,
+      detail: 'Restart DSH Desktop now to run the new runtime?',
+      buttons: ['Restart Now', 'Later'],
+      defaultId: 0,
+      cancelId: 1,
+      noLink: true,
+    })
+    return result.response === 0
   }
 
   /** Download a confirmed installer and hand it to the native installation flow. */

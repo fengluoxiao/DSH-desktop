@@ -22,6 +22,8 @@ export default defineConfig([
       'update-checker': 'src/update-checker.ts',
       'update-download': 'src/update-download.ts',
       updates: 'src/updates.ts',
+      'harness-updates': 'src/harness-updates.ts',
+      'harness-runtime': 'src/harness-runtime.ts',
       'windows-pwsh-sandbox': 'src/windows-pwsh-sandbox.ts',
       'directory-picker': 'src/directory-picker.ts',
       'windows-acl-runner': 'src/windows-acl-runner.ts',

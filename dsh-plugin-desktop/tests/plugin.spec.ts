@@ -55,6 +55,9 @@ function createHarness(platform: DesktopRuntime['platform'] = 'darwin'): PluginH
       showManualCheckResult: async () => {},
       downloadAndOpen: async () => {},
       notify: () => {},
+      confirmHarnessUpdate: async () => false,
+      showHarnessCheckResult: async () => {},
+      confirmHarnessRestart: async () => false,
     },
     schedule: (spec) => {
       shell = spec
